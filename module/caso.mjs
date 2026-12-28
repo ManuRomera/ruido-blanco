@@ -1,5 +1,6 @@
 /** Estado compartido del caso: Ruido de Fondo, Umbral, Núcleo y relevo por socket. */
 import { RB } from "./config.mjs";
+import { puedeCambiar, puedeBorrar, ruidoValido } from "./permisos.mjs";
 
 export const SOCKET = `system.${RB.ID}`;
 
@@ -145,7 +146,7 @@ export async function resolverReaccionMayor() {
 async function avisarRuido(antes, despues, motivo) {
   const cruza = umbral => antes < umbral && despues >= umbral;
   let titulo = despues > antes ? "Sube el Ruido de Fondo" : "Baja el Ruido de Fondo";
-  let cuerpo = motivo ? `<p class="rb-chat-apuesta">${motivo}</p>` : "";
+  let cuerpo = motivo ? `<p class="rb-chat-apuesta">${foundry.utils.escapeHTML(String(motivo).slice(0, 200))}</p>` : "";
   let botones = "";
 
   if (cruza(RB.RUIDO_FONDO.REACCION_MAYOR)) {
@@ -173,37 +174,50 @@ async function avisarRuido(antes, despues, motivo) {
 /**
  * Los ajustes de mundo y los documentos los escribe el GM. Los jugadores piden;
  * el primer GM conectado aplica, para que dos GM no dupliquen la acción.
+ * El remitente es el que añade Foundry (segundo argumento), no uno escrito en el mensaje,
+ * y solo se atiende lo que permite permisos.mjs.
  */
 export function escucharSocket() {
-  game.socket.on(SOCKET, async datos => {
+  game.socket.on(SOCKET, async (datos, remitente) => {
     const primerGM = game.users.activeGM;
     if (!primerGM || primerGM.id !== game.user.id) return;
 
+    const usuario = game.users.get(remitente);
+    if (!usuario) return;
+    const rechazar = () => console.warn(`${RB.ID} | petición no permitida de ${usuario.name}`, datos);
+
     switch (datos?.accion) {
       case "ruido":
+        if (!ruidoValido(datos.cantidad)) return rechazar();
         await (datos.cantidad >= 0
           ? subirRuidoFondo(datos.cantidad, datos.motivo)
           : bajarRuidoFondo(-datos.cantidad, datos.motivo));
         break;
       case "nucleo":
-        await fijarNucleo(datos.campo, datos.valor);
+        if (typeof datos.valor !== "string" || !["que", "quien", "porque"].includes(datos.campo)) return rechazar();
+        await fijarNucleo(datos.campo, datos.valor.slice(0, 2000));
         break;
       case "crearHipotesis":
+        if (typeof datos.texto !== "string" || !datos.texto.trim()) return rechazar();
         await Item.createDocuments([{
-          name: String(datos.texto).slice(0, 60),
+          name: datos.texto.slice(0, 60),
           type: "hipotesis",
           img: "icons/svg/sound.svg",
-          system: { texto: datos.texto, autor: datos.autor, pistas: [] }
+          system: { texto: datos.texto.slice(0, 5000), autor: usuario.name, pistas: [] }
         }]);
         break;
       case "actualizarItem": {
         const doc = game.items.get(datos.id);
-        if (doc) await doc.update(datos.cambios);
+        if (!doc) return;
+        if (!puedeCambiar(doc, datos.cambios)) return rechazar();
+        await doc.update(datos.cambios);
         break;
       }
       case "borrarItem": {
         const doc = game.items.get(datos.id);
-        if (doc) await doc.delete();
+        if (!doc) return;
+        if (!puedeBorrar(doc)) return rechazar();
+        await doc.delete();
         break;
       }
     }

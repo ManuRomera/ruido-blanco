@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.6.2] — 2026-12-28
+
+### Seguridad
+
+- **Los permisos de la mesa ya no se pueden saltar.** Un jugador con conocimientos técnicos podía modificar o borrar
+  cualquier Objeto del mundo a través del GM. Ahora el GM solo aplica lo que hacen los botones de los jugadores
+  (profundizar, clasificar, justificar y anclar Pistas descubiertas; tachar, enlazar y quitar hipótesis; Ruido de Fondo
+  y Núcleo) y rechaza el resto. La autoría de cada hipótesis es la del usuario que la envía.
+- Nada cambia en la forma de jugar.
+
 ## [0.6.1] — 2026-10-05
 
 - Añadido el botón «Créditos» en los ajustes del paquete (Manu Romera · Digital RPG Design). No cambia el juego.
